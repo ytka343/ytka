@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Два Весёлых Гуся — игра</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=MedievalSharp&display=swap');
+  body {
+    background: #fdf6e3;
+    color: #5a3e1b;
+    font-family: 'MedievalSharp', cursive, serif;
+    margin: 0; padding: 0;
+    display: flex; justify-content: center; align-items: center;
+    height: 100vh;
+    background-image:
+      radial-gradient(circle at center, #fdebd3 0%, #c89a3a 90%);
+  }
+  #game {
+    background: #fff8dc;
+    border: 6px double #a97c14;
+    border-radius: 15px;
+    width: 420px;
+    padding: 20px 25px;
+    box-shadow: 0 0 15px #a97c14aa;
+    text-align: center;
+  }
+  h1 {
+    margin-top: 0;
+    font-size: 1.8rem;
+    color: #704214;
+    text-shadow: 1px 1px 2px #c59b1f;
+  }
+  #text {
+    min-height: 180px;
+    margin: 20px 0 30px;
+    font-size: 1.15rem;
+    line-height: 1.5;
+  }
+  .btn {
+    background: #c79e3a;
+    border: none;
+    padding: 12px 18px;
+    margin: 8px 10px 0 10px;
+    border-radius: 12px;
+    font-weight: 700;
+    font-size: 1rem;
+    color: #3c2703;
+    cursor: pointer;
+    box-shadow: 0 4px 0 #a37617;
+    transition: background 0.3s ease;
+    user-select: none;
+    min-width: 110px;
+  }
+  .btn:hover {
+    background: #d0aa3f;
+  }
+  .btn:active {
+    box-shadow: none;
+    transform: translateY(3px);
+  }
+  #status {
+    font-style: italic;
+    color: #7d5a15;
+    margin-bottom: 10px;
+  }
+  #footer {
+    margin-top: 30px;
+    font-size: 0.85rem;
+    color: #886b0d;
+  }
+</style>
+</head>
+<body>
+<div id="game">
+  <h1>🦢 Два Весёлых Гуся 🦢</h1>
+  <div id="status"></div>
+  <div id="text">Добро пожаловать в игру! Выберите гуся, которым хотите играть:</div>
+  <div id="choices"></div>
+  <div id="footer">Автор: Твой Помощник ChatGPT</div>
+</div>
+
+<script>
+const gameText = document.getElementById('text');
+const choicesDiv = document.getElementById('choices');
+const statusDiv = document.getElementById('status');
+
+let state = {
+  player: null,
+  cityIndex: 0,
+  inventory: {
+    silver: 10,
+    swords: 0,
+    food: 0,
+    horse: false,
+  },
+  tiredness: 0,
+  fightHP: 20,
+  fightEnemyHP: 15,
+};
+
+const cities = [
+  {
+    name: 'Сумы',
+    description: `Вы в городе Сумы. Нужно подготовиться к дальнему пути.`,
+    actions: [
+      {
+        text: 'Купить яблоки (1 серебро за штуку)',
+        condition: () => state.inventory.silver >= 1,
+        effect: () => {
+          state.inventory.silver -= 1;
+          state.inventory.food += 1;
+          updateStatus();
+          return 'Вы купили одно яблоко.';
+        }
+      },
+      {
+        text: 'Купить меч (10 серебра)',
+        condition: () => state.inventory.silver >= 10 && state.inventory.swords === 0,
+        effect: () => {
+          state.inventory.silver -= 10;
+          state.inventory.swords = 1;
+          updateStatus();
+          return 'Вы купили мощный меч! 🗡️';
+        }
+      },
+      {
+        text: 'Идти в Булгар',
+        condition: () => true,
+        effect: () => {
+          state.cityIndex++;
+          state.tiredness += 2;
+          return `Вы отправляетесь в путь в Булгар. Немного устали по дороге.`;
+        }
+      },
+    ]
+  },
+  {
+    name: 'Булгар',
+    description: `В Булгаре вы встречаете старого знакомого, у него есть конь.`,
+    actions: [
+      {
+        text: 'Попросить коня',
+        condition: () => !state.inventory.horse,
+        effect: () => {
+          state.inventory.horse = true;
+          updateStatus();
+          return 'Знакомый даёт вам коня! Теперь путь станет легче.';
+        }
+      },
+      {
+        text: 'Идти в Отрар',
+        condition: () => true,
+        effect: () => {
+          state.cityIndex++;
+          state.tiredness += state.inventory.horse ? 1 : 3;
+          return 'Вы двигаетесь в Отрар.';
+        }
+      },
+    ]
+  },
+  {
+    name: 'Отрар',
+    description: `В Отраре нужно переночевать.`,
+    actions: [
+      {
+        text: 'Поговорить с Марией (жильё 5 серебра)',
+        condition: () => state.inventory.silver >= 5,
+        effect: () => {
+          state.inventory.silver -= 5;
+          state.tiredness = Math.max(state.tiredness - 5, 0);
+          updateStatus();
+          return 'Вы отдохнули в комнате Марии и восстановили силы.';
+        }
+      },
+      {
+        text: 'Идти в Пекин',
+        condition: () => true,
+        effect: () => {
+          state.cityIndex++;
+          state.tiredness += 4;
+          return 'Вы отправляетесь в Пекин, путь нелёгкий.';
+        }
+      },
+    ]
+  },
+  {
+    name: 'Пекин',
+    description: `Вы прибыли в Пекин. Монголы рядом! Нужно спасти бабку!`,
+    actions: [
+      {
+        text: 'Начать бой с монголами',
+        condition: () => true,
+        effect: () => {
+          startFight();
+          return 'Бой начинается!';
+        }
+      }
+    ]
+  }
+];
+
+function updateStatus() {
+  statusDiv.innerHTML =
+    `💰 Серебра: ${state.inventory.silver} &nbsp;&nbsp;` +
+    `🗡️ Мечей: ${state.inventory.swords} &nbsp;&nbsp;` +
+    `🍎 Еды: ${state.inventory.food} &nbsp;&nbsp;` +
+    `🐴 Конь: ${state.inventory.horse ? 'Да' : 'Нет'} &nbsp;&nbsp;` +
+    `😓 Усталость: ${state.tiredness}`;
+}
+
+function showText(text) {
+  gameText.innerHTML = text;
+}
+
+function showChoices(choices) {
+  choicesDiv.innerHTML = '';
+  choices.forEach((choice, index) => {
+    if (choice.condition()) {
+      const btn = document.createElement('button');
+      btn.className = 'btn';
+      btn.textContent = choice.text;
+      btn.onclick = () => {
+        const result = choice.effect();
+        if (result) {
+          showText(result);
+        }
+        if (!fightStarted) {
+          setTimeout(() => nextStep(), 1000);
+        }
+      };
+      choicesDiv.appendChild(btn);
+    }
+  });
+}
+
+function nextStep() {
+  if (fightStarted) return;
+  if (state.cityIndex >= cities.length) {
+    showText('Поздравляем! Вы спасли бабку и завершили путешествие! 🎉');
+    choicesDiv.innerHTML = '';
+    return;
+  }
+  const city = cities[state.cityIndex];
+  showText(`<b>Город:</b> ${city.name}<br>${city.description}`);
+  showChoices(city.actions);
+  updateStatus();
+}
+
+let fightStarted = false;
+let playerHP = 20;
+let enemyHP = 15;
+
+function startFight() {
+  fightStarted = true;
+  playerHP = 20;
+  enemyHP = 15;
+  showFightStatus();
+  showFightChoices();
+}
+
+function showFightStatus() {
+  showText(`🦢 Ваше здоровье: ${playerHP} <br> 🐉 Здоровье монголов: ${enemyHP}`);
+}
+
+function showFightChoices() {
+  choicesDiv.innerHTML = '';
+
+  // Тайный путь: если нет меча, но есть конь — бабка спасена без боя
+  if (state.inventory.swords === 0 && state.inventory.horse) {
+    showText('🐴 Ваши кони все порешали за вас! Бабка спасена без боя! 🎉');
+    fightStarted = false;
+    choicesDiv.innerHTML = '';
+    return;
+  }
+
+  const attackBtn = document.createElement('button');
+  attackBtn.className = 'btn';
+  attackBtn.textContent = 'Атаковать 🗡️';
+  attackBtn.onclick = () => {
+    const winChance = state.inventory.swords > 0 ? 0.75 : 0.40;
+    const roll = Math.random();
+
+    let battleText = '';
+
+    if (roll < winChance) {
+      battleText += '<b>Вы успешно победили монголов и спасли бабку! 🎉</b>';
+      fightStarted = false;
+      choicesDiv.innerHTML = '';
+      updateStatus();
+    } else {
+      const enemyDamage = Math.floor(Math.random() * 5) + 1;
+      playerHP -= enemyDamage;
+
+      battleText += `Атака не удалась. Монголы нанесли вам ${enemyDamage} урона.<br>`;
+
+      if (playerHP <= 0) {
+        battleText += '<b>Вы проиграли бой... Игра окончена.</b>';
+        fightStarted = false;
+        choicesDiv.innerHTML = '';
+      } else {
+        battleText += 'Попробуйте снова!';
+      }
+      showFightStatus();
+    }
+
+    showText(battleText);
+    if (fightStarted) {
+      updateStatus();
+    }
+  };
+
+  choicesDiv.appendChild(attackBtn);
+}
+
+// Начало игры — выбрать гуся
+function choosePlayer() {
+  showText('Выберите гуся, которым хотите играть:');
+  choicesDiv.innerHTML = '';
+
+  ['Белый Гусь 🦢', 'Серый Гусь 🦆'].forEach((name, i) => {
+    const btn = document.createElement('button');
+    btn.className = 'btn';
+    btn.textContent = name;
+    btn.onclick = () => {
+      state.player = name;
+      showText(`Вы выбрали: ${name}. Начинаем путешествие!`);
+      setTimeout(() => nextStep(), 1200);
+      updateStatus();
+    };
+    choicesDiv.appendChild(btn);
+  });
+}
+
+choosePlayer();
+updateStatus();
+
+</script>
+</body>
+</html>
